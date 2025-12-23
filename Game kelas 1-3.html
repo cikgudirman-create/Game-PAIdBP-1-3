@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>
+  body { margin: 0; background: #222; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: 'serif'; overflow: hidden; }
+  .game-container { width: 360px; height: 640px; position: relative; overflow: hidden; background: #000; }
+  .screen { position: absolute; width: 100%; height: 100%; display: none; background-size: 100% 100%; background-position: center; }
+  .screen.active { display: block; }
+  #game::before { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,0.3); z-index: 1; }
+  #menu { background-image: url("https://github.com/cikgudirman-create/aset-game-huruf-hijaiyah/blob/main/1.%20GAMBAR%20AWAL.png?raw=true"); }
+  .btn-mulai { position: absolute; bottom: 85px; left: 50%; transform: translateX(-50%); width: 160px; cursor: pointer; z-index: 10; }
+  #game { background-image: url("https://github.com/cikgudirman-create/aset-game-huruf-hijaiyah/blob/main/2.%20GAMBAR%20GAME.png?raw=true"); }
+  
+  /* POSISI JUDUL: Tepat di dalam bingkai kayu atas */
+  #levelIndicator { 
+    position: absolute; top: 138px; width: 100%; text-align: center; 
+    color: #ffeb3b; font-size: 24px; font-weight: bold; 
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.9); z-index: 5;
+    letter-spacing: 2px; text-transform: uppercase;
+  }
+
+  /* KOTAK & HURUF: Diperbesar dan posisi seimbang */
+  .card { 
+    position: absolute; width: 60px; height: 60px; 
+    background: linear-gradient(145deg, #ffffff, #fdf6e3); 
+    border-radius: 12px; box-shadow: 0 5px #d4a373, 0 8px 15px rgba(0,0,0,0.3); 
+    display: flex; justify-content: center; align-items: center; 
+    font-size: 38px; font-weight: bold; color: #3b240b; 
+    cursor: pointer; user-select: none; z-index: 5; transition: 0.2s; 
+  }
+  
+  /* UKURAN HARAKAT: Dibuat lebih besar (Level 2) */
+  .card.harakat-style { font-size: 48px; color: #e65100; }
+
+  .card::after { content: "⭐"; font-size: 30px; }
+  .card.flipped::after { content: ""; }
+  .card.matched { background: #e8f5e9; box-shadow: 0 3px #81c784; color: #2e7d32; opacity: 0.8; }
+
+  .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.75); display: none; align-items: center; justify-content: center; z-index: 100; }
+  .overlay.active { display: flex; }
+  .popup-bg { width: 100%; height: 100%; background-image: url("https://github.com/cikgudirman-create/aset-game-huruf-hijaiyah/blob/main/3.%20AKHIR%20LEVEL.png?raw=true"); background-size: 100% 100%; position: relative; }
+  #displaySkor { position: absolute; top: 240px; width: 100%; text-align: center; font-size: 42px; font-weight: bold; color: #fff; }
+  #displayWaktu { position: absolute; top: 315px; width: 100%; text-align: center; font-size: 30px; font-weight: bold; color: #fff; }
+  .btn-hitbox-lanjut { position: absolute; top: 367px; left: 85px; width: 90px; height: 45px; cursor: pointer; }
+  .btn-hitbox-ulangi { position: absolute; top: 367px; left: 185px; width: 90px; height: 45px; cursor: pointer; }
+  #end { background-image: url("https://github.com/cikgudirman-create/aset-game-huruf-hijaiyah/blob/main/4.%20BAGIAN%20AKHIR.png?raw=true"); }
+  #finalScoreTxt { position: absolute; top: 288px; width: 100%; text-align: center; font-size: 55px; font-weight: bold; color: #fff; }
+  .btn-hitbox-kembali { position: absolute; top: 560px; left: 85px; width: 90px; height: 40px; cursor: pointer; }
+  .btn-hitbox-mainlagi { position: absolute; top: 560px; left: 185px; width: 90px; height: 40px; cursor: pointer; }
+</style>
+</head>
+<body>
+<audio id="bgm" loop src="https://github.com/cikgudirman-create/aset-game-huruf-hijaiyah/raw/main/Sakura-Girl-Daisy-chosic.com_.mp3"></audio>
+<audio id="sfxCorrect" src="https://www.myinstants.com/media/sounds/ding-sound-effect_1.mp3"></audio>
+
+<div class="game-container">
+  <div id="menu" class="screen active">
+    <img class="btn-mulai" src="https://github.com/cikgudirman-create/aset-game-huruf-hijaiyah/blob/main/tombol%20mulai.png?raw=true" onclick="startGame()">
+  </div>
+  <div id="game" class="screen">
+    <div id="levelIndicator">LEVEL 1</div>
+    <div id="cardLayer"></div>
+  </div>
+  <div class="overlay" id="overlay">
+    <div class="popup-bg">
+      <div id="displaySkor">0</div>
+      <div id="displayWaktu">0s</div>
+      <div class="btn-hitbox-lanjut" onclick="nextLevel()"></div>
+      <div class="btn-hitbox-ulangi" onclick="backToMenu()"></div>
+    </div>
+  </div>
+  <div id="end" class="screen">
+    <div id="finalScoreTxt">0</div>
+    <div class="btn-hitbox-kembali" onclick="backToMenu()"></div>
+    <div class="btn-hitbox-mainlagi" onclick="startGame()"></div>
+  </div>
+</div>
+
+<script>
+// Koordinat Grid 4x5 yang seimbang
+const START_X = 41, START_Y = 195, GAP_X = 70, GAP_Y = 68; 
+const positions = [];
+for(let r=0; r<5; r++) for(let c=0; c<4; c++) positions.push({x: START_X + (c * GAP_X), y: START_Y + (r * GAP_Y)});
+
+const levels = [
+  ["ا","ا","ب","ب","ت","ت","ث","ث","ج","ج","ح","ح","خ","خ","د","د","ذ","ذ","ر","ر"],
+  ["َ","َ","ِ","ِ","ُ","ُ","ً","ً","ٍ","ٍ","ٌ","ٌ","ْ","ْ","ّ","ّ","ٰ","ٰ","ۘ","ۘ"]
+];
+
+let level = 0, first = null, lock = false, score = 0, time = 0, timer = null;
+
+function startGame(){ 
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active')); 
+  document.getElementById('game').classList.add('active'); 
+  document.getElementById('overlay').classList.remove('active'); 
+  score = 0; time = 0; level = 0; 
+  startTimer(); 
+  document.getElementById('bgm').play().catch(()=>{}); 
+  loadLevel(); 
+}
+
+function startTimer(){ clearInterval(timer); timer = setInterval(() => time++, 1000); }
+
+function loadLevel(){ 
+  const cardLayer = document.getElementById('cardLayer'); 
+  cardLayer.innerHTML = ""; 
+  document.getElementById('levelIndicator').textContent = "LEVEL " + (level + 1);
+  first = null; lock = false; 
+  let shuffled = [...levels[level]].sort(() => Math.random() - 0.5); 
+  shuffled.forEach((v, i) => { 
+    const c = document.createElement("div"); 
+    c.className = "card"; 
+    if(level === 1) c.classList.add("harakat-style");
+    c.dataset.val = v; 
+    c.style.left = positions[i].x + "px"; 
+    c.style.top = positions[i].y + "px"; 
+    c.onclick = () => flip(c); 
+    cardLayer.appendChild(c); 
+  }); 
+}
+
+function flip(c){ 
+  if(lock || c.classList.contains("matched") || c === first) return; 
+  c.classList.add("flipped"); 
+  c.textContent = c.dataset.val; 
+  if(!first){ first = c; return; } 
+  lock = true; 
+  if(first.dataset.val === c.dataset.val){ 
+    document.getElementById('sfxCorrect').play(); 
+    first.classList.add("matched"); c.classList.add("matched"); 
+    score += 50; first = null; lock = false; 
+    checkFinish(); 
+  } else { 
+    setTimeout(() => { 
+      first.classList.remove("flipped"); c.classList.remove("flipped"); 
+      first.textContent = ""; c.textContent = ""; 
+      first = null; lock = false; 
+    }, 600); 
+  } 
+}
+
+function checkFinish(){ 
+  if(document.querySelectorAll(".matched").length === 20){ 
+    clearInterval(timer); 
+    if(level === 0) { 
+      document.getElementById('displaySkor').textContent = score; 
+      document.getElementById('displayWaktu').textContent = time + " detik"; 
+      setTimeout(() => document.getElementById('overlay').classList.add('active'), 800); 
+    } else { 
+      setTimeout(() => { 
+        document.getElementById('game').classList.remove('active'); 
+        document.getElementById('end').classList.add('active'); 
+        document.getElementById('finalScoreTxt').textContent = score; 
+      }, 800); 
+    } 
+  } 
+}
+
+function nextLevel(){ document.getElementById('overlay').classList.remove('active'); level = 1; loadLevel(); startTimer(); }
+function backToMenu(){ 
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active')); 
+  document.getElementById('overlay').classList.remove('active'); 
+  document.getElementById('menu').classList.add('active'); 
+}
+</script>
+</body>
+</html>
